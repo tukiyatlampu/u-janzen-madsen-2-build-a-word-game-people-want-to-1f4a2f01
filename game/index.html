@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LETTERFORGE — forge words from falling letters before they cool</title>
+<style>
+  :root { --accent: #ff8c2e; --accent-soft: #ffb36b; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #0d0a08; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #f5efe6; }
+  #stage {
+    position: absolute; left: 0; top: 0; width: 1280px; height: 720px;
+    background: radial-gradient(1100px 500px at 50% -10%, #3a2113 0%, #17110c 55%, #100c09 100%);
+    transform-origin: top left; overflow: hidden;
+  }
+  /* ---------- header ---------- */
+  #hud { display: flex; align-items: center; gap: 18px; padding: 10px 20px 6px; }
+  #logo { font-family: "Arial Black", sans-serif; font-size: 30px; letter-spacing: 2px; color: var(--accent); line-height: 1; }
+  #logo small { display: block; font-family: system-ui, sans-serif; font-size: 10px; letter-spacing: 3px; color: #b8a894; margin-top: 2px; }
+  #hud-mode { font-size: 12px; font-weight: 700; letter-spacing: 2px; color: #17110c; background: var(--accent); border-radius: 4px; padding: 4px 10px; }
+  #timer-wrap { flex: 1; }
+  #timer-label { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 2px; color: #b8a894; margin-bottom: 3px; }
+  #timer-bar { height: 12px; background: #2a2018; border-radius: 6px; overflow: hidden; border: 1px solid #3a2f24; }
+  #timer-fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--accent), #ffd27a); transition: width .2s linear; }
+  #hud-score { text-align: right; }
+  #hud-score .num { font-family: "Arial Black", sans-serif; font-size: 34px; line-height: 1; color: #fff; }
+  #hud-score .lbl { font-size: 10px; letter-spacing: 2px; color: #b8a894; }
+  /* ---------- sub-header: heat + hall ---------- */
+  #subhud { display: flex; align-items: center; gap: 16px; padding: 2px 20px 8px; border-bottom: 1px solid #3a2f24; }
+  #heat { display: flex; align-items: center; gap: 8px; }
+  #heat-name { font-family: "Arial Black", sans-serif; font-size: 15px; color: var(--accent-soft); letter-spacing: 1px; }
+  #heat-mult { font-family: "Arial Black", sans-serif; font-size: 15px; color: #fff; }
+  #heat-segs { display: flex; gap: 3px; }
+  #heat-segs i { width: 26px; height: 10px; background: #2a2018; border: 1px solid #3a2f24; border-radius: 2px; }
+  #heat-segs i.on { background: var(--accent); border-color: var(--accent); }
+  #hud-hall { font-size: 12px; font-weight: 700; letter-spacing: 2px; color: var(--accent-soft); }
+  #hall-dots { display: flex; gap: 4px; }
+  #hall-dots i { width: 10px; height: 10px; border-radius: 50%; background: #2a2018; border: 1px solid #3a2f24; }
+  #hall-dots i.on { background: var(--accent); }
+  .chip { font-size: 12px; font-weight: 700; letter-spacing: 1px; color: #f5efe6; background: #241a12; border: 1px solid #3a2f24; border-radius: 12px; padding: 3px 10px; }
+  .chip b { color: var(--accent-soft); }
+  /* ---------- main columns ---------- */
+  #main { display: flex; gap: 14px; padding: 12px 20px 0; }
+  .panel { background: #241a12; border: 1px solid #3a2f24; border-radius: 10px; padding: 12px 14px; }
+  .panel h3 { font-size: 11px; letter-spacing: 2px; color: var(--accent-soft); margin-bottom: 8px; }
+  #left { width: 250px; flex: none; }
+  #right { width: 250px; flex: none; }
+  #center { flex: 1; display: flex; flex-direction: column; align-items: center; }
+  #history-list { list-style: none; }
+  #history-list li { display: flex; justify-content: space-between; font-size: 14px; padding: 5px 2px; border-bottom: 1px dashed #3a2f24; }
+  #history-list li b { letter-spacing: 2px; }
+  #history-list li span { color: var(--accent-soft); font-weight: 700; }
+  #history-list li.empty { color: #7d7264; font-size: 12px; border: none; }
+  .stat-row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; color: #b8a894; }
+  .stat-row b { color: #f5efe6; }
+  #howto p, #howto li { font-size: 12.5px; line-height: 1.5; color: #d8cdbd; }
+  #howto ul { padding-left: 16px; margin: 6px 0; }
+  #howto .twist { color: var(--accent-soft); font-weight: 700; }
+  #mode-goal { margin-top: 10px; font-size: 12px; color: #b8a894; line-height: 1.5; }
+  #mode-goal b { color: #f5efe6; }
+  /* ---------- forge centre ---------- */
+  #current-word { min-height: 74px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+  #current-word .cw-letter { font-family: "Arial Black", sans-serif; font-size: 46px; color: #fff; letter-spacing: 2px; }
+  #current-word .cw-empty { font-size: 15px; letter-spacing: 2px; color: #7d7264; }
+  #tray { display: grid; grid-template-columns: repeat(6, 84px); gap: 10px; justify-content: center; margin: 6px 0 12px; }
+  .tile {
+    width: 84px; height: 84px; border-radius: 10px; background: linear-gradient(180deg, #4a2c14, #2e2620);
+    border: 2px solid #5a4632; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; position: relative; user-select: none;
+  }
+  .tile .ch { font-family: "Arial Black", sans-serif; font-size: 40px; line-height: 1; color: #ffe6c4; }
+  .tile .life { position: absolute; bottom: 6px; left: 8px; right: 8px; height: 5px; background: #241a12; border-radius: 3px; overflow: hidden; }
+  .tile .life i { display: block; height: 100%; background: #a08c68; }
+  .tile .pick { position: absolute; top: 4px; left: 7px; width: 18px; height: 18px; border-radius: 50%; background: #ffd27a; color: #17110c; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+  .tile .pick:empty { display: none; }
+  .tile .secs { position: absolute; top: 4px; right: 7px; font-size: 10px; font-weight: 700; color: #b8a894; }
+  .tile.cooling { border-color: #7fb8ff; box-shadow: 0 0 12px rgba(127, 184, 255, .55); }
+  .tile.cooling .ch { color: #bcd8ff; }
+  .tile.cooling .life i { background: #7fb8ff; }
+  .tile.sel { transform: translateY(-8px); border-color: #ffd27a; outline: 3px solid rgba(255, 210, 122, .85); box-shadow: 0 0 16px rgba(255, 210, 122, .6); }
+  .tile.slot { background: #201914; border-style: dashed; border-color: #3a2f24; cursor: default; }
+  .tile.slot .ch { color: #3a2f24; font-size: 26px; }
+  #forge-row { display: flex; gap: 12px; align-items: center; }
+  button { font-family: system-ui, sans-serif; font-weight: 800; letter-spacing: 1px; border: none; border-radius: 8px; cursor: pointer; }
+  #btn-forge { font-size: 20px; padding: 12px 34px; background: var(--accent); color: #17110c; }
+  #btn-forge:hover { filter: brightness(1.12); }
+  #btn-clear { font-size: 14px; padding: 12px 18px; background: #2a2018; color: #b8a894; border: 1px solid #3a2f24; }
+  #banner { min-height: 30px; margin-top: 12px; font-size: 17px; font-weight: 800; letter-spacing: 1px; text-align: center; }
+  #banner.good { color: #7dd87d; }
+  #banner.bad { color: #ff5a3c; }
+  #banner.info { color: var(--accent-soft); }
+  /* ---------- footer ---------- */
+  #foot { padding: 8px 20px 0; font-size: 12px; letter-spacing: 1px; color: #7d7264; text-align: center; }
+  #foot b { color: #b8a894; }
+  /* ---------- overlays ---------- */
+  .overlay { position: absolute; inset: 0; background: rgba(13, 10, 8, .94); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; z-index: 10; padding: 24px; }
+  .hidden { display: none !important; }
+  #title-main { font-family: "Arial Black", sans-serif; font-size: 76px; letter-spacing: 4px; color: var(--accent); line-height: .95; text-shadow: 0 0 34px rgba(255, 140, 46, .45); }
+  #title-sub { font-size: 17px; letter-spacing: 1px; color: #d8cdbd; margin: 10px 0 4px; max-width: 880px; line-height: 1.5; }
+  #title-nums { font-size: 13px; font-weight: 800; letter-spacing: 2px; color: var(--accent-soft); margin-bottom: 14px; }
+  #title-howto { display: flex; gap: 14px; text-align: left; margin-bottom: 14px; }
+  #title-howto .panel { width: 300px; }
+  #title-howto h3 { font-size: 11px; letter-spacing: 2px; color: var(--accent-soft); margin-bottom: 6px; }
+  #title-howto p, #title-howto li { font-size: 12.5px; line-height: 1.5; color: #d8cdbd; }
+  #title-howto ul { padding-left: 16px; }
+  #mode-cards { display: flex; gap: 10px; margin-bottom: 16px; }
+  .mode-card { width: 196px; background: #241a12; border: 2px solid #3a2f24; border-radius: 10px; padding: 10px 12px; cursor: pointer; text-align: left; }
+  .mode-card.sel { border-color: var(--accent); box-shadow: 0 0 14px rgba(255, 140, 46, .35); }
+  .mode-card .mc-tag { font-size: 10px; letter-spacing: 2px; color: var(--accent-soft); font-weight: 800; }
+  .mode-card .mc-name { font-family: "Arial Black", sans-serif; font-size: 19px; margin: 2px 0 4px; }
+  .mode-card .mc-desc { font-size: 11.5px; line-height: 1.45; color: #b8a894; min-height: 50px; }
+  .mode-card .mc-best { font-size: 11px; font-weight: 700; color: #f5efe6; margin-top: 6px; }
+  #btn-start { font-size: 22px; padding: 14px 44px; background: var(--accent); color: #17110c; }
+  #btn-again, #btn-resume { font-size: 16px; padding: 12px 26px; background: var(--accent); color: #17110c; }
+  #btn-start:hover { filter: brightness(1.12); }
+  #daily-line { margin-top: 10px; font-size: 12px; letter-spacing: 1px; color: #7d7264; }
+  /* debrief */
+  #over-rank { font-family: "Arial Black", sans-serif; font-size: 44px; letter-spacing: 3px; color: var(--accent); }
+  #over-rank-line { font-size: 15px; color: #d8cdbd; margin: 4px 0 10px; }
+  #over-score { font-family: "Arial Black", sans-serif; font-size: 64px; line-height: 1; color: #fff; }
+  #over-score-lbl { font-size: 11px; letter-spacing: 3px; color: #b8a894; margin-bottom: 14px; }
+  #over-stats { display: grid; grid-template-columns: repeat(3, 190px); gap: 10px; margin-bottom: 18px; }
+  #over-stats .cell { background: #241a12; border: 1px solid #3a2f24; border-radius: 8px; padding: 10px; }
+  #over-stats .cell .v { font-family: "Arial Black", sans-serif; font-size: 24px; color: #fff; }
+  #over-stats .cell .k { font-size: 10px; letter-spacing: 2px; color: #b8a894; margin-top: 2px; }
+  .row-btns { display: flex; gap: 12px; }
+  .btn-ghost { font-size: 16px; padding: 12px 26px; background: #2a2018; color: #f5efe6; border: 1px solid #3a2f24; }
+  #paused-title { font-family: "Arial Black", sans-serif; font-size: 44px; letter-spacing: 3px; color: var(--accent); margin-bottom: 14px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="hud">
+    <div id="logo">LETTERFORGE<small>WORDS FROM FALLING LETTERS</small></div>
+    <div id="hud-mode">FORGE</div>
+    <div id="timer-wrap">
+      <div id="timer-label"><span id="timer-name">TIME LEFT</span><span id="timer-text">90s</span></div>
+      <div id="timer-bar"><div id="timer-fill"></div></div>
+    </div>
+    <div id="hud-score"><div class="num" id="hud-score-num">0</div><div class="lbl">SCORE · BEST <span id="hud-best">0</span></div></div>
+  </div>
+  <div id="subhud">
+    <div id="heat"><span id="heat-name">EMBER</span><span id="heat-mult">×1</span><span id="heat-segs"><i></i><i></i><i></i><i></i><i></i></span></div>
+    <span id="hud-hall">EMBER YARD</span><span id="hall-dots"><i></i><i></i><i></i><i></i></span>
+    <span class="chip">STREAK <b id="hud-streak">0</b></span>
+    <span class="chip">WORDS <b id="hud-words">0</b></span>
+    <span class="chip">LONGEST <b id="hud-longest">—</b></span>
+    <span class="chip">ACCURACY <b id="hud-accuracy">100%</b></span>
+  </div>
+  <div id="main">
+    <div id="left" class="panel">
+      <h3>FORGED WORDS</h3>
+      <ul id="history-list"><li class="empty">No words forged yet — the anvil is waiting.</li></ul>
+      <h3 style="margin-top:14px">RUN STATS</h3>
+      <div class="stat-row"><span>Words forged</span><b id="stat-words">0</b></div>
+      <div class="stat-row"><span>Longest word</span><b id="stat-longest">—</b></div>
+      <div class="stat-row"><span>Best streak</span><b id="stat-streak">0</b></div>
+      <div class="stat-row"><span>Peak heat</span><b id="stat-heat">EMBER ×1</b></div>
+      <div class="stat-row"><span>Letters lost to slag</span><b id="stat-slag">0</b></div>
+      <div class="stat-row"><span>Forge restokes</span><b id="stat-restokes">0</b></div>
+    </div>
+    <div id="center">
+      <div id="current-word"><span class="cw-empty">CLICK LETTERS OR TYPE TO BUILD A WORD</span></div>
+      <div id="tray"></div>
+      <div id="forge-row">
+        <button id="btn-forge" type="button">FORGE WORD ⏎</button>
+        <button id="btn-clear" type="button">CLEAR ⌫</button>
+      </div>
+      <div id="banner" class="info">Forge a word before its letters cool — cooling letters pay a QUENCH bonus.</div>
+    </div>
+    <div id="right" class="panel">
+      <div id="howto">
+        <h3>HOW TO PLAY</h3>
+        <ul>
+          <li class="twist">THE TWIST — HEAT: every letter cools in 14s. Forge fast to climb EMBER → SOLAR (×5 points). A letter in its last 3s pays QUENCH +50 × heat.</li>
+          <li><b>Click tiles or type</b> to build a word, <b>Enter</b> to forge it. Wrong words cool the forge a tier.</li>
+          <li>If the tray ever strands with no word, the forge restokes it with a fresh word.</li>
+          <li><b>LADDER:</b> each word must start with the last letter of the one before.</li>
+        </ul>
+      </div>
+      <div id="mode-goal"></div>
+    </div>
+  </div>
+  <div id="foot">TYPE LETTERS OR CLICK TILES · <b>ENTER</b> FORGE · <b>BACKSPACE</b> UNDO · <b>ESC</b> PAUSE · 1,551 WORDS · 5 MODES · 4 HALLS</div>
+
+  <div id="screen-title" class="overlay">
+    <div id="title-main">LETTERFORGE</div>
+    <div id="title-sub">Forge words from falling letter-ingots before they cool. Every letter is hot for 14 seconds — spend it while it glows, quench it at the last second for bonus, and ride the heat from EMBER to SOLAR ×5.</div>
+    <div id="title-nums">5 MODES · 4 HALLS · 1,551 WORDS · HEAT ×5 · DAILY SEED · LADDER CHAIN RULE</div>
+    <div id="title-howto">
+      <div class="panel"><h3>THE TWIST — HEAT</h3><p>Letters arrive hot and cool in 14 seconds. Forging a word climbs the forge: <b>EMBER ×1 → WARM ×1.5 → HOT ×2 → MOLTEN ×3 → SOLAR ×5</b>. Stall 7 seconds and it cools a tier. A letter forged in its last 3 seconds pays <b>QUENCH +50 × heat</b>. If the tray ever strands with no word, the forge restokes it.</p></div>
+      <div class="panel"><h3>RULES</h3><p>Build words of 3–8 letters from the tray. Wrong words cool the forge and break your streak. Forge points unlock the next hall — 6+ letter words count triple, 5-letter words double.</p></div>
+      <div class="panel"><h3>CONTROLS</h3><p><b>Type</b> letters or <b>click</b> tiles to build · <b>Enter</b> forge · <b>Backspace</b> undo · <b>Esc</b> pause. Mouse and keyboard both work; no install, no network.</p></div>
+    </div>
+    <div id="mode-cards"></div>
+    <button id="btn-start" type="button">START FORGING ▶</button>
+    <div id="daily-line"></div>
+  </div>
+
+  <div id="screen-over" class="overlay hidden">
+    <div id="over-rank">APPRENTICE</div>
+    <div id="over-rank-line"></div>
+    <div id="over-score">0</div>
+    <div id="over-score-lbl">FINAL SCORE</div>
+    <div id="over-stats"></div>
+    <div class="row-btns">
+      <button id="btn-again" type="button">PLAY AGAIN ▶</button>
+      <button id="btn-modes" type="button" class="btn-ghost">CHANGE MODE</button>
+    </div>
+  </div>
+
+  <div id="screen-paused" class="overlay hidden">
+    <div id="paused-title">PAUSED</div>
+    <div class="row-btns">
+      <button id="btn-resume" type="button">RESUME ▶</button>
+      <button id="btn-quit" type="button" class="btn-ghost">QUIT TO TITLE</button>
+    </div>
+  </div>
+
+  <p id="status" role="status" aria-live="polite"></p>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
